@@ -681,6 +681,9 @@ class Catalogues:
             if entries_deleted or meta_deleted:
                 logger.info(f'Pruned {entries_deleted} entries and {meta_deleted} meta in {to_millis(before, end)}ms')
                 before = time.time()
+                # VACUUM builds a full copy of the db in temp storage, which can be ~1GB when the catalogue is updated
+                # often as every version from the last day is retained, so don't hold that in memory
+                cur.execute("pragma temp_store = file;")
                 cur.execute("VACUUM;")
                 after = time.time()
                 logger.info(f'Vacuumed DB in {to_millis(before, after)} ms')

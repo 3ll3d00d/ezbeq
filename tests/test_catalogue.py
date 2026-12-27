@@ -4,6 +4,7 @@ import sqlite3
 import threading
 import time
 import types
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -271,6 +272,22 @@ class TestPruneEntries:
         cat = self._load_two_versions(tmp_path)
         cat._Catalogues__prune_entries('new-version')
         assert self._versions(cat, 'catalogue_meta') == {'new-version'}
+
+    def test_vacuum_does_not_use_memory_for_temp_storage(self, tmp_path, monkeypatch):
+        cat = self._load_two_versions(tmp_path)
+        statements = []
+
+        @contextmanager
+        def traced_db_ops(*args, **kwargs):
+            with db_ops(*args, **kwargs) as cur:
+                cur.connection.set_trace_callback(statements.append)
+                yield cur
+                statements.append(cur.execute('pragma temp_store').fetchone()[0])
+
+        monkeypatch.setattr('ezbeq.catalogue.db_ops', traced_db_ops)
+        cat._Catalogues__prune_entries('new-version')
+        assert statements.index('pragma temp_store = file;') < statements.index('VACUUM;')
+        assert statements[-1] == 1  # 1 = file, 2 = memory
 
 
 class TestPruneEntriesSafe:
